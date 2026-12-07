@@ -26,7 +26,19 @@
 DARLI is a free, Arabic-first shopping-list PWA for personal use. Create household items, track independent shopping trips and prices, and review receipts by month. No account is needed. Back up your local records to JSON from Settings.
 
 [Open the app](https://fresca1993.github.io/darli/)
+## جولة بالصور
 
-## معاينة آخر نسخة
+شوف كل شاشة من الإصدار **0.1.2** قبل ما تفتح التطبيق. الأسماء والأرقام في الصور تجريبية. اضغط على أي صورة لتكبيرها.
 
-![دارلي 0.1.2 ببيانات تجريبية ومظهر غامق](preview.jpg)
+| طلبات البيت | جولة الشرا |
+| --- | --- |
+| [<img src="review-01-list.jpg" width="230" alt="طلبات البيت">](review-01-list.jpg) | [<img src="review-02-trip.jpg" width="230" alt="جولة الشرا">](review-02-trip.jpg) |
+
+| مراجعة الفاتورة | ملخص الشهر والفواتير |
+| --- | --- |
+| [<img src="review-03-receipt.jpg" width="230" alt="مراجعة الفاتورة">](review-03-receipt.jpg) | [<img src="review-04-month.jpg" width="230" alt="ملخص الشهر والفواتير">](review-04-month.jpg) |
+
+| الإعدادات والنسخ الاحتياطي | التور العملي |
+| --- | --- |
+| [<img src="review-05-settings.jpg" width="230" alt="الإعدادات والنسخ الاحتياطي">](review-05-settings.jpg) | [<img src="review-06-tour.jpg" width="230" alt="التور العملي">](review-06-tour.jpg) |
+
