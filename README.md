@@ -26,3 +26,7 @@
 DARLI is a free, Arabic-first shopping-list PWA for personal use. Create household items, track independent shopping trips and prices, and review receipts by month. No account is needed. Back up your local records to JSON from Settings.
 
 [Open the app](https://fresca1993.github.io/darli/)
+
+## معاينة آخر نسخة
+
+![دارلي 0.1.1 ببيانات تجريبية](preview.jpg)
