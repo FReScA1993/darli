@@ -1,6 +1,6 @@
 /* Darli: versioned, offline-first application shell. Never manages app data. */
 'use strict';
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 const SCOPE = new URL(self.registration.scope);
 const PREFIX = 'darli-shell:' + SCOPE.pathname + ':';
 const CACHE = PREFIX + VERSION;
@@ -43,8 +43,16 @@ async function stageShell() {
       part.split('>',1)[0].includes(expected))) throw new Error('Darli HTML/version mismatch');
   // Read all bodies before publishing any entries, so interrupted downloads cannot stage a partial shell.
   // If the cache exists, leave it intact on a failed reinstall of the same version.
-  const complete = await Promise.all(resources.map(async ([url,response]) => {
-    await response.clone().arrayBuffer();
+  const complete = await Promise.all(resources.map(async ([url,response],i) => {
+    const file=SHELL[i][0];
+    const bytes=await response.clone().arrayBuffer();
+    if(file!=='release.json'&&file!=='index.html'){
+      const expectedHash=release.sha256?.[file];
+      if(typeof expectedHash!=='string'||!/^[a-f0-9]{64}$/.test(expectedHash))throw new Error('Darli shell fingerprint missing: '+file);
+      const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+      const text=Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
+      if(text!==expectedHash)throw new Error('Darli shell fingerprint mismatch: '+file);
+    }
     return [url,response];
   }));
   const existed = await caches.has(CACHE);
