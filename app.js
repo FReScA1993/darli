@@ -9,6 +9,8 @@ const cats=['البقالة','خضار وفاكهة','ألبان','لحوم وف
 let data=M.blank(), recover=false, demo=null, page='home', filter='all', query='', monthView=month(), timer, drag, opener, step=0, resizeBusy=false;
 try{const raw=localStorage.getItem(key);if(raw)data=M.parseBackup(raw)}catch{recover=true}
 const get=()=>demo||data;
+const tourKey='darli-tour-onboarded-v1';
+function finishOnboarding(){try{localStorage.setItem(tourKey,'yes')}catch{} }
 function notice(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(timer);timer=setTimeout(()=>t.hidden=true,3900)}
 function persist(v){if(demo){demo=v;return true}if(recover){notice('الحفظ متوقف لحماية النسخة القديمة. استوردي نسخة سليمة من الإعدادات.');return false}try{localStorage.setItem(key,M.exportBackup(v));data=v;return true}catch{notice('التغيير ما اتحفظش. البيانات السابقة زي ما هي.');return false}}
 const item=id=>get().items.find(x=>x.id===id);
@@ -21,9 +23,10 @@ function filtered(rows){const q=query.trim().toLocaleLowerCase('ar');return q?ro
 function note(s){return s?`<span class="note">${E(s)}</span>`:''}
 function home(){const s=get(), m=M.monthly(s,month()), bought=new Set(m.boughtIds);return `
 <section class="hero"><div class="between"><span class="eyebrow">قائمة الشهر</span><small class="hero-fraction">${f(s.items.filter(x=>bought.has(x.id)).length)} من ${f(s.items.length)} اتجابوا</small></div><h1>طلبات البيت</h1><p>اللي ناقص هنا. واللي اتجاب عليه علامة.</p>${B('shop',s.draft?'كمّلي جولة الشرا':'ابدئي جولة شرا','primary')}</section>
+${!demo?`<div class="card between"><div><b>أول مرة مع دارلي؟</b><br><small>جرّبي جولة كاملة من غير ما تسجّلي بياناتك.</small></div>${B('tour','ابدئي الجولة التعريفية','soft')}</div>`:''}
 <div class="toolbar"><h2>الليستة</h2><div class="actions">${B('item-new','＋ إضافة طلب','primary')}</div></div>
 ${s.items.length?`<label class="search"><input id="query" type="search" placeholder="دوّري على طلب أو نوت" aria-label="ابحثي في طلبات البيت" value="${E(query)}"></label><div class="chips">${[['all','الكل'],['open','لسه ناقص'],['done','اتجاب']].map(([id,l])=>B('filter',l,'chip '+(id===filter?'on':''),id)).join('')}</div><div id="items-view">${homeRows(s,bought)}</div>`:blank('لسه مفيش طلبات','ابدئي بحاجة بتشتريها للبيت كتير.',B('item-new','إضافة أول طلب','primary'))}`}
-function homeRows(s,bought){const rs=filtered(s.items).filter(x=>filter==='all'||bought.has(x.id)===(filter==='done'));return rs.length?rs.map(x=>{let b=bought.has(x.id), p=M.recentPrice(s,x.id,'');return `<article class="rowitem" data-row="${E(x.id)}">
+function homeRows(s,bought){const rs=filtered(s.items).filter(x=>filter==='all'||bought.has(x.id)===(filter==='done'));return rs.length?rs.map(x=>{let b=bought.has(x.id), p=s.receipts.slice().reverse().flatMap(r=>r.lines).find(l=>l.itemId===x.id&&l.price!==null)?.price??null;return `<article class="rowitem" data-row="${E(x.id)}">
 <button type="button" class="check ${b?'is-on':''}" data-act="manual" data-id="${E(x.id)}" aria-label="${b?'اتجاب':'علمي إنه اتجاب'}: ${E(x.name)}" aria-pressed="${b}">${b?'✓':'○'}</button>
 <div class="meta"><b>${E(x.name)}</b><br><small>${E(x.category||'منوّعات')}</small>${note(x.note)}</div><span class="item-price">${p==null?'—':cash(Math.round(p*100))}</span><div class="item-actions">
 <button type="button" class="edit" data-act="item-edit" data-id="${E(x.id)}" aria-label="تعديل ${E(x.name)}">✎</button><button type="button" class="drag" data-drag="${E(x.id)}" data-act="move" data-id="${E(x.id)}" aria-label="ترتيب ${E(x.name)}">⠿</button></div></article>`}).join(''):blank('مفيش نتيجة','جرّبي كلمة تانية أو غيّري الاختيار.')}
@@ -39,7 +42,7 @@ function tripRow(name,n,id,l){const val=l?.price!=null?cash(Math.round(l.price*1
 function history(){const s=get(), x=M.monthly(s,monthView), rs=s.receipts.filter(r=>M.monthKey(r.date)===monthView).slice().reverse();return `<section class="page-top"><h1>الفواتير</h1><p class="muted">مصروف البيت رقم للمتابعة. مفيش خصم تلقائي.</p></section><div class="card grid"><label>الشهر<input id="month-choice" type="month" value="${E(monthView)}"></label><div class="summary"><div class="card"><small>مصروف البيت المحدد</small><strong>${s.budget[monthView]==null?'—':cash(s.budget[monthView])}</strong></div><div class="card"><small>إجمالي الفواتير</small><strong>${cash(x.totalCents)}</strong></div></div>${B('set-budget','تحديد مصروف الشهر','soft')}</div><h2 class="subheading">جولات الشهر (${f(rs.length)})</h2>${rs.map(r=>`<button type="button" class="card receipt between" data-act="receipt" data-id="${E(r.id)}"><span><b>${E(r.shop||'جولة شرا')}</b><br><small>${E(r.date.slice(0,10))} · ${f(r.lines.length)} بنود</small></span><span class="money">${cash(r.totalCents)}</span></button>`).join('')||blank('مفيش فواتير للشهر','أول ما تقفلي جولة، الفاتورة هتظهر هنا.')}`}
 function settings(){return `<section class="page-top"><h1>الإعدادات</h1><p class="muted">بيانات دارلي على الجهاز ده.</p></section>
 <div class="card settings-section"><h2>نسخة احتياطية</h2><p>صدّري نسخة من الطلبات والفواتير والجولة المفتوحة. الملف العادي مش مشفّر، خليه في مكان خاص.</p><div class="actions">${B('export','تصدير البيانات','primary')}${B('import','استيراد البيانات','plain')}</div></div>
-<div class="card settings-section"><h2>التطبيق</h2><p>الإصدار 0.1.0</p><div class="actions"><button class="primary" id="app-update" type="button">تحديث التطبيق</button><button class="plain" id="app-install" type="button">تثبيت التطبيق</button></div><p id="update-status" role="status"></p></div>
+<div class="card settings-section"><h2>التطبيق</h2><p>الإصدار 0.1.1</p><div class="actions"><button class="primary" id="app-update" type="button">تحديث التطبيق</button><button class="plain" id="app-install" type="button">تثبيت التطبيق</button></div><p id="update-status" role="status"></p></div>
 <div class="card settings-section"><h2>جرّبي من غير ما تحفظي</h2><p>التور فيه بيانات تجريبية. تقدري تعيدي أي خطوة.</p>${B('tour','افتحي الجولة التعريفية','soft')}${B('intro','اعرضي الانترو','plain')}</div>`}
 function render(){const el=$('#app');el.innerHTML=(recover&&!demo?`<div class="tip"><b>الحفظ متوقف عشان نحافظ على نسختك القديمة.</b> افتحي الإعدادات لو معاك ملف استيراد سليم.</div>`:'')+({home,shop:trip,history,settings}[page])();document.querySelectorAll('#nav button').forEach(b=>{const on=b.dataset.act===page;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});tourPanel()}
 function refreshRows(){if(page==='home'){const x=$('#items-view');if(x)x.innerHTML=homeRows(get(),new Set(M.monthly(get(),month()).boughtIds))}if(page==='shop'){const x=$('#items-view');if(x)x.innerHTML=tripRows(get())}}
@@ -64,7 +67,7 @@ const tour=[
  ['settings','احفظي نسخة أو رجّعي بياناتك','التصدير يحفظ الليستة والفواتير والجولة المفتوحة. الاستيراد بيطلب تأكيد قبل الاستبدال. التحديث بيغيّر ملفات التطبيق بس.'],
  ['home','كمّلي زي ما تحبّي','كل ده كان تجربة. اختاري إنهاء التجربة وارجعي لبياناتك الحقيقية.']
 ];
-function tourPanel(){const el=$('#tour-panel');el.hidden=!demo;if(!demo){el.innerHTML='';return}const [_,h,p]=tour[step];el.innerHTML=`<div class="tour-panel"><div class="between"><small>تجربة وهمية · ${f(step+1)} / ${f(tour.length)}</small>${B('tour-end','اخرجي','plain')}</div><div class="progress"><i style="width:${(step+1)/tour.length*100}%"></i></div><h2>${h}</h2><p>${p}</p><div class="row">${step?B('tour-prev','السابق','soft'):''}${B(step===tour.length-1?'tour-end':'tour-next',step===tour.length-1?'إنهاء التجربة':'التالي','primary')}</div></div>`}
+function tourPanel(){const el=$('#tour-panel');el.hidden=!demo;if(!demo){el.innerHTML='';return}const [_,h,p]=tour[step];el.innerHTML=`<div class="tour-panel"><div class="between"><small>تجربة وهمية · ${f(step+1)} / ${f(tour.length)}</small>${B('tour-end','تخطّي التور','plain')}</div><div class="progress"><i style="width:${(step+1)/tour.length*100}%"></i></div><h2>${h}</h2><p>${p}</p><div class="row">${step?B('tour-prev','السابق','soft'):''}${B(step===tour.length-1?'tour-end':'tour-next',step===tour.length-1?'إنهاء التجربة':'التالي','primary')}</div></div>`}
 function startTour(){if(!demo){demo=M.blank();demo.items=[{id:'milk',name:'لبن',category:'ألبان',note:'خالي الدسم'},{id:'fruit',name:'تفاح',category:'خضار وفاكهة',note:''},{id:'soap',name:'مواعين',category:'تنظيف',note:'عبوة صغيرة'}];demo.budget[month()]=600000;step=0}setNav(tour[step][0])}
 function backup(){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([M.exportBackup(get())],{type:'application/json'}));a.href=url;a.download='darli-'+(demo?'demo-':'')+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);notice('التنزيل بدأ. احتفظي بالملف في مكان خاص.')}
 function askDelete(title,body,run){modal(title,`<p>${body}</p>`,{label:'تأكيد',run})}
@@ -91,7 +94,7 @@ case 'export':backup();break;
 case 'import':$('#import-input').click();break;
 case 'tour':startTour();break;
 case 'tour-prev':case 'tour-next':step=Math.max(0,Math.min(tour.length-1,step+(a==='tour-next'?1:-1)));setNav(tour[step][0]);break;
-case 'tour-end':demo=null;setNav('home');break;
+case 'tour-end':finishOnboarding();demo=null;setNav('home');break;
 case 'intro':runIntro(true);break;
 }});
 document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.value;refreshRows()}});
@@ -104,10 +107,27 @@ function stopDrag(e,cancel){if(!drag||e.pointerId!==drag.p)return;const d=drag;d
 document.addEventListener('pointerup',e=>stopDrag(e,false));document.addEventListener('pointercancel',e=>stopDrag(e,true));
 function runIntro(force=false){const r=$('#intro');if(!r.hidden)return;try{if(!force&&sessionStorage.getItem('darli-intro'))return;sessionStorage.setItem('darli-intro','seen')}catch{};if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
 r.hidden=false;const top=$('#intro-top'),tail=$('#intro-tail'),fold=$('#intro-fold'),word=$('#intro-word'),lat=$('#intro-latin'),spark=$('#intro-spark');
-const clamp=x=>Math.min(1,Math.max(0,x)), sm=x=>{x=clamp(x);return x*x*(3-2*x)}, t0=performance.now();function frame(t){let ms=t-t0,p=sm((ms-360)/440),a=sm((ms-40)/290),b=sm((ms-135)/280),w=sm((ms-690)/350);
-top.style.opacity=a;tail.style.opacity=b;fold.style.opacity=b;top.setAttribute('d','M'+(87-38*a)+' 29H87');tail.setAttribute('d','M'+(87-38*b+15*p*b)+' 57H87');
-fold.setAttribute('d',`M${31-3*p} ${57-4*p}L${40-1*p} ${57+10*p}L${49+10*p} ${57-15*p}`);fold.setAttribute('stroke',`rgb(255 ${Math.round(255-43*p)} ${Math.round(255-182*p)})`);
-spark.style.opacity=clamp(1-Math.abs(ms-800)/147)*.8;word.style.opacity=w;word.style.transform='translateY('+((1-w)*8)+'px)';lat.style.opacity=sm((ms-810)/275);r.style.opacity=1-sm((ms-1520)/230);
-if(ms<1760)requestAnimationFrame(frame);else{r.hidden=true;r.style.opacity=1}}requestAnimationFrame(frame)}
-render();runIntro();
+const clamp=x=>Math.min(1,Math.max(0,x)), sm=x=>{x=clamp(x);return x*x*(3-2*x)}, t0=performance.now();
+const color=p=>`rgb(255 ${Math.round(255-43*p)} ${Math.round(255-182*p)})`;
+function frame(t){
+ const ms=t-t0, a=sm((ms-80)/330), b=sm((ms-260)/360), p=sm((ms-720)/500), land=sm((ms-1170)/225), drift=(1-land)*Math.sin(Math.PI*p)*2.5;
+ const wordIn=sm((ms-1100)/455), latinIn=sm((ms-1280)/350), outro=sm((ms-2630)/260);
+ top.style.opacity=sm((ms-80)/125);
+ top.setAttribute('d',`M${87-38*a+land*1.5} ${29-land*2}H87`);
+ tail.style.opacity=sm((ms-260)/140);
+ tail.setAttribute('d',`M${87-56*b+34*p} 57H87`);
+ fold.style.opacity=sm((ms-710)/95);
+ fold.setAttribute('d',`M${31-3*p} ${57-4*p}L${40-p} ${57+10*p+drift}L${49+10*p} ${57-15*p}`);
+ fold.setAttribute('stroke',color(p));
+ spark.style.opacity=clamp(1-Math.abs(ms-1210)/145)*.7;
+ spark.setAttribute('transform',`translate(${1.8*p} ${-2.5*p})`);
+ word.style.opacity=wordIn;word.style.transform=`translateY(${(1-wordIn)*12}px)`;
+ lat.style.opacity=latinIn;lat.style.transform=`translateY(${(1-latinIn)*7}px)`;
+ r.style.opacity=1-outro;
+ if(ms<2900)requestAnimationFrame(frame);else{r.hidden=true;r.style.opacity=1}
+}
+requestAnimationFrame(frame)}
+
+try{if(localStorage.getItem(tourKey)==='yes')render();else startTour()}catch{startTour()}
+runIntro();
 })();
