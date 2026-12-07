@@ -75,7 +75,8 @@
     if (!record(value)) fail("فيه صنف غير صالح.");
     return {
       id: id(value.id), name: text(value.name, 180, true),
-      note: text(value.note ?? "", 1200), category: text(value.category ?? "", 120)
+      note: text(value.note ?? "", 1200), category: text(value.category ?? "", 120),
+      ...(value.pinned === true ? {pinned:true} : {})
     };
   }
   function numericDate(value) {
@@ -128,13 +129,21 @@
     }
     return out;
   }
+  function profile(value) {
+    const clean = v => typeof v === 'string' ? v.trim().slice(0,40) : '';
+    if (!record(value)) return {};
+    const name=clean(value.name), listName=clean(value.listName);
+    return {...(name?{name}:{}), ...(listName?{listName}:{})};
+  }
   function validate(value) {
     if (!record(value) || value.schema !== 1) fail("ده مش ملف نسخة احتياطية متوافق مع دارلي.");
     const receipts = assertUnique(list(value.receipts, receipt));
     const open = draft(value.draft);
     if (open && receipts.some(r => r.id === open.id)) fail("الجولة المفتوحة مسجلة كفاتورة بالفعل.");
+    const custom = profile(value.profile);
     return {
       schema: 1,
+      ...(Object.keys(custom).length ? {profile:custom} : {}),
       items: assertUnique(list(value.items, item)),
       draft: open, receipts,
       budget: monthMap(value.budget, money),

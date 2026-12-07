@@ -16,7 +16,30 @@ function activeDisplay(){return demoDisplay??display}
 function applyTheme(){const v=activeDisplay(),dark=v==='dark'||(v==='system'&&themeMedia.matches);document.documentElement.dataset.theme=dark?'dark':'light';document.querySelector('meta[name="theme-color"]').content=dark?'#181024':'#6B41DA'}
 applyTheme();
 if(themeMedia.addEventListener)themeMedia.addEventListener('change',applyTheme);else themeMedia.addListener?.(applyTheme);
-const tourKey='darli-tour-onboarded-v1';
+const tourKey='darli-tour-onboarded-v1', welcomeKey='darli-name-prompt-seen-v1';
+let welcomeOpen=false;
+function nextFromWelcome(){
+  welcomeOpen=false;
+  try{localStorage.setItem(welcomeKey,'yes')}catch{}
+  close(); startTour();
+}
+function personalize(first=false){
+  if(demo)return;
+  const p=get().profile||{};
+  welcomeOpen=first;
+  modal(first?'نناديك بإيه؟':'تخصيص دارلي',
+    `<p class="muted">${first?'الاسم اختياري، وتقدر تغيّره بعدين من الإعدادات.':'لو سيبت أي خانة فاضية، دارلي بيستخدم الشكل العادي.'}</p>
+    <label>اسمك<input name="name" dir="auto" maxlength="40" autocomplete="given-name" value="${E(p.name)}"></label>
+    ${first?'':'<label>اسم الليستة<input name="listName" dir="auto" maxlength="40" placeholder="طلبات البيت" value="'+E(p.listName)+'"></label>'}`,
+    {label:first?'كمّل':'حفظ',cancelLabel:first?'تخطّي':'رجوع',run:async fd=>{
+      const name=String(fd.get('name')??'').trim().slice(0,40);
+      const listName=first?(p.listName||''):String(fd.get('listName')??'').trim().slice(0,40);
+      if(first&&!name){nextFromWelcome();return}
+      if(await changed(s=>{s.profile={name,listName}})){
+        if(first)nextFromWelcome();else{close();render();notice('التخصيص اتحفظ.')}
+      }
+    }});
+}
 function finishOnboarding(){try{localStorage.setItem(tourKey,'yes')}catch{} }
 function notice(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(timer);timer=setTimeout(()=>t.hidden=true,3900)}
 let gateDb;
@@ -80,7 +103,7 @@ setInterval(resumeCalendar,30000);
 function filtered(rows){const q=query.trim().toLocaleLowerCase('ar');return q?rows.filter(o=>[o.name,o.note,o.category].some(v=>String(v||'').toLocaleLowerCase('ar').includes(q))):rows}
 function note(s){return s?`<span class="note">${E(s)}</span>`:''}
 function home(){const s=get(), m=M.monthly(s,month()), bought=new Set(m.boughtIds);return `
-<section class="hero"><div class="between"><span class="eyebrow">قائمة الشهر</span><small class="hero-fraction">${f(s.items.filter(x=>bought.has(x.id)).length)} من ${f(s.items.length)} اتجابوا</small></div><h1>طلبات البيت</h1><p>اللي ناقص هنا. واللي اتجاب عليه علامة.</p>${B('shop',s.draft?'كمّلي جولة الشرا':'ابدئي جولة شرا','primary')}</section>
+<section class="hero"><div class="between"><span class="eyebrow">قائمة الشهر</span><small class="hero-fraction">${f(s.items.filter(x=>bought.has(x.id)).length)} من ${f(s.items.length)} اتجابوا</small></div><h1 class="house-title"><bdi dir="auto">${E(s.profile?.listName||'طلبات البيت')}</bdi></h1>${s.profile?.name?`<p class="house-title">أهلًا يا <bdi dir="auto">${E(s.profile.name)}</bdi></p>`:''}<p>اللي ناقص هنا. واللي اتجاب عليه علامة.</p>${B('shop',s.draft?'كمّلي جولة الشرا':'ابدئي جولة شرا','primary')}</section>
 ${!demo?`<div class="card between"><div><b>أول مرة مع دارلي؟</b><br><small>جرّبي جولة كاملة من غير ما تسجّلي بياناتك.</small></div>${B('tour','ابدئي الجولة التعريفية','soft')}</div>`:''}
 <div class="toolbar"><h2>الليستة</h2><div class="actions">${B('item-new','＋ إضافة طلب','primary')}</div></div>
 ${s.items.length?`<label class="search"><input id="query" type="search" placeholder="دوّري على طلب أو نوت" aria-label="ابحثي في طلبات البيت" value="${E(query)}"></label><div class="chips">${[['all','الكل'],['open','لسه ناقص'],['done','اتجاب']].map(([id,l])=>B('filter',l,'chip '+(id===filter?'on':''),id)).join('')}</div><div id="items-view">${homeRows(s,bought)}</div>`:blank('لسه مفيش طلبات','ابدئي بحاجة بتشتريها للبيت كتير.',B('item-new','إضافة أول طلب','primary'))}`}
@@ -95,8 +118,8 @@ const missing=d.lines.filter(l=>l.price===null).length;return `<section class="h
 <div id="items-view">${tripRows(s)}</div>
 <div class="quickbar"><div class="card between"><span><b>${f(d.lines.length)} بنود</b> · ${cash(M.total(d.lines))}${missing?' مسجّلة':''}</span>${B('finish','راجعي الفاتورة','primary')}</div></div>
 ${B('cancel-trip','إلغاء الجولة','warn')}`}
-function tripRows(s){let rs=filtered(s.items), d=s.draft, catalogIds=new Set(s.items.map(x=>x.id));let rows=rs.map(x=>{const l=d.lines.find(o=>o.itemId===x.id);return tripRow(x.name,x.note,x.id,l)});rows.push(...filtered(d.lines.filter(l=>!l.itemId||!catalogIds.has(l.itemId))).map(l=>tripRow(l.name,l.note,null,l)));return rows.join('')||blank('مفيش أصناف هنا','ممكن تدخلي صنف للجولة من غير ما تضيفيه لليستة.')}
-function tripRow(name,n,id,l){const val=l?.price!=null?cash(Math.round(l.price*100)):'—';return `<article class="rowitem"><button type="button" class="check ${l?'is-on':''}" data-act="${id?'pick':'remove-extra'}" data-id="${E(id||l.id)}" aria-label="${l?'إزالة':'شراء'} ${E(name)}" aria-pressed="${!!l}">${l?'✓':'○'}</button><div class="meta"><b>${E(name)}</b>${note(n)}${l?`<small>الكمية: ${f(l.qty)}</small>`:''}</div><span class="item-price">${val}</span><div class="item-actions">${l?B('line-edit','السعر','soft',l.id):B('pick-edit','شراء','plain',id)}</div></article>`}
+function tripRows(s){const rs=filtered(s.items), d=s.draft, catalogIds=new Set(s.items.map(x=>x.id)), selected=new Map(d.lines.filter(l=>l.itemId).map(l=>[l.itemId,l]));let rows=[...rs.filter(x=>x.pinned),...rs.filter(x=>!x.pinned)].map(x=>tripRow(x.name,x.note,x.id,selected.get(x.id),x.pinned));rows.push(...filtered(d.lines.filter(l=>!l.itemId||!catalogIds.has(l.itemId))).map(l=>tripRow(l.name,l.note,null,l)));return rows.join('')||blank('مفيش أصناف هنا','ممكن تدخلي صنف للجولة من غير ما تضيفيه لليستة.')}
+function tripRow(name,n,id,l,pinned=false){const val=l?.price!=null?cash(Math.round(l.price*100)):'—';return `<article class="rowitem trip-row"><button type="button" class="check ${l?'is-on':''}" data-act="${id?'pick':'remove-extra'}" data-id="${E(id||l.id)}" aria-label="${l?'إزالة':'شراء'} ${E(name)}" aria-pressed="${!!l}">${l?'✓':'○'}</button><div class="meta"><b>${E(name)}</b>${note(n)}${l?`<small>الكمية: ${f(l.qty)}</small>`:''}</div><span class="item-price">${val}</span><div class="item-actions">${id?`<button type="button" class="pin plain" data-act="toggle-pin" data-id="${E(id)}" aria-label="تثبيت ${E(name)} في أول الجولة" aria-pressed="${!!pinned}" title="${pinned?'إلغاء التثبيت':'تثبيت في أول الجولة'}">${pinned?'★':'☆'}</button>`:''}${l?B('line-edit','السعر','soft',l.id):B('pick-edit','شراء','plain',id)}</div></article>`}
 const monthNames=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function monthLabel(value){const [y,m]=value.split('-');return monthNames[Number(m)-1]+' '+y}
 function chooseMonth(){
@@ -111,14 +134,15 @@ function chooseMonth(){
 function history(){const s=get(), x=M.monthly(s,monthView), rs=M.orderedReceipts(s.receipts.filter(r=>M.receiptDay(r).slice(0,7)===monthView));return `<section class="page-top"><h1>الفواتير</h1><p class="muted">مصروف البيت رقم للمتابعة. مفيش خصم تلقائي.</p></section><div class="card grid"><div class="month-field"><span id="month-label">الشهر</span><button type="button" id="month-choice" class="month-box" data-act="choose-month" aria-haspopup="dialog" aria-labelledby="month-label month-value"><span id="month-value" lang="en" dir="ltr">${E(monthLabel(monthView))}</span></button></div><div class="summary"><div class="card"><small>مصروف البيت المحدد</small><strong>${s.budget[monthView]==null?'—':cash(s.budget[monthView])}</strong></div><div class="card"><small>إجمالي الفواتير</small><strong>${cash(x.totalCents)}</strong></div></div>${B('set-budget','تحديد مصروف الشهر','soft')}</div><h2 class="subheading">جولات الشهر (${f(rs.length)})</h2>${rs.map(r=>`<button type="button" class="card receipt between" data-act="receipt" data-id="${E(r.id)}"><span><b>${E(r.shop||'جولة شرا')}</b><br><small>${E(M.receiptDay(r))} · ${f(r.lines.length)} بنود</small></span><span class="money">${cash(r.totalCents)}</span></button>`).join('')||blank('مفيش فواتير للشهر','أول ما تقفلي جولة، الفاتورة هتظهر هنا.')}`}
 function settings(){return `<section class="page-top"><h1>الإعدادات</h1><p class="muted">بيانات دارلي على الجهاز ده.</p></section>
 <div class="card settings-section"><h2>المظهر</h2><p>اختاري فاتح، موف غامق، أو نفس إعداد الموبايل.</p><div class="actions theme-choices" role="group" aria-label="مظهر دارلي">${[['system','مع الجهاز'],['light','فاتح'],['dark','غامق']].map(([v,n])=>`<button class="${activeDisplay()===v?'primary':'plain'}" type="button" data-act="theme" data-id="${v}" aria-pressed="${activeDisplay()===v}">${n}</button>`).join('')}</div></div>
+${!demo?`<div class="card settings-section"><h2>تخصيص دارلي</h2><p>غيّر اسمك أو اسم الليستة من غير ما يتغيّر ترتيب الشاشات.</p>${B('personalize','عدّل الأسماء','soft')}</div>`:''}
 <div class="card settings-section"><h2>نسخة احتياطية</h2><p>صدّري نسخة من الطلبات والفواتير والجولة المفتوحة. الملف العادي مش مشفّر، خليه في مكان خاص.</p><div class="actions">${B('export','تصدير البيانات','primary')}${B('import','استيراد البيانات','plain')}</div></div>
-<div class="card settings-section"><h2>التطبيق</h2><p>الإصدار 1.0.3</p><div class="actions"><button class="primary" id="app-update" type="button">تحديث التطبيق</button><button class="plain" id="app-install" type="button">تثبيت التطبيق</button></div><p id="update-status" role="status"></p></div>
-<div class="card settings-section"><h2>جرّبي من غير ما تحفظي</h2><p>التور فيه بيانات تجريبية. تقدري تعيدي أي خطوة.</p>${B('tour','افتحي الجولة التعريفية','soft')}${B('intro','اعرضي الانترو','plain')}</div>`}
+${demo?'':`<div class="card settings-section"><h2>التطبيق</h2><p>الإصدار 1.1.0</p><div class="actions"><button class="primary" id="app-update" type="button">تحديث التطبيق</button><button class="plain" id="app-install" type="button">تثبيت التطبيق</button></div><p id="update-status" role="status"></p></div>`}
+<div class="card settings-section"><h2>جرّبي من غير ما تحفظي</h2><p>الجولة التعريفية بتنوّر على الأزرار، وتقدري تجربيها ببيانات وهمية.</p>${B('tour','افتحي الجولة التعريفية','soft')}${B('intro','اعرضي الانترو','plain')}</div>`}
 function render(){const el=$('#app');el.innerHTML=(recover&&!demo?`<div class="tip"><b>الحفظ متوقف عشان نحافظ على نسختك القديمة.</b> افتحي الإعدادات لو معاك ملف استيراد سليم.</div>`:'')+({home,shop:trip,history,settings}[page])();document.querySelectorAll('#nav button').forEach(b=>{const on=b.dataset.act===page;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const ps=$('#header-settings');if(page==='settings')ps?.setAttribute('aria-current','page');else ps?.removeAttribute('aria-current');tourPanel();window.DarliInstall?.showInstall()}
 function refreshRows(){if(page==='home'){const x=$('#items-view');if(x)x.innerHTML=homeRows(get(),new Set(M.monthly(get(),month()).boughtIds))}if(page==='shop'){const x=$('#items-view');if(x)x.innerHTML=tripRows(get())}}
-function close(){const w=$('#dialog-wrap');if(w.hidden)return;w.hidden=true;$('#dialog').innerHTML='';document.body.classList.remove('hold-view');opener?.focus?.({preventScroll:true});opener=null;setTimeout(resumeCalendar,0)}
-function modal(title,body,submit){opener=document.activeElement;$('#dialog-wrap').hidden=false;document.body.classList.add('hold-view');$('#dialog').innerHTML=`<h2 id="dialog-title">${title}</h2><form id="d-form">${body}<p class="error" id="d-error" role="alert"></p><div class="actions">${B('close','رجوع','plain')}${submit?'<button type="submit" class="'+(submit.style||'primary')+'">'+(typeof submit==='object'?submit.label:'حفظ')+'</button>':''}</div></form>`;setTimeout(()=>$('#dialog h2')?.setAttribute('tabindex','-1'),0);setTimeout(()=>$('#dialog h2')?.focus({preventScroll:true}),10);if(submit)$('#d-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;if(form.dataset.saving)return;const button=form.querySelector?.('[type="submit"]');form.dataset.saving='yes';if(button)button.disabled=true;try{await (typeof submit==='object'?submit.run:submit)(new FormData(form))}catch(q){if(form===$('#d-form'))$('#d-error').textContent=q.message}finally{delete form.dataset.saving;if(button)button.disabled=false}})}
-function itemEditor(id){const x=id?item(id):null;modal(x?'تعديل الطلب':'إضافة طلب',`<label>اسم الطلب<input required name="name" maxlength="100" value="${E(x?.name)}" placeholder="مثال: لبن"></label><label>القسم<select name="cat">${cats.map(c=>`<option ${x?.category===c?'selected':''}>${c}</option>`).join('')}</select></label><label>نوت <small>هتظهر على الليستة بلون واضح</small><textarea name="note" maxlength="240" placeholder="مثال: خالي الدسم">${E(x?.note)}</textarea></label>${x?B('delete-item','حذف من طلبات البيت','warn',x.id):''}`,async fd=>{let name=String(fd.get('name')).trim();if(!name)throw Error('اكتبي اسم الطلب.');if(await changed(s=>{let row={id:x?.id||uid(),name,category:String(fd.get('cat')),note:String(fd.get('note')).trim()};if(x)s.items[s.items.findIndex(q=>q.id===id)]=row;else s.items.push(row)})){close();render();notice('الطلب اتحفظ.')}})}
+function close(){const w=$('#dialog-wrap');if(w.hidden)return;w.hidden=true;$('#dialog').innerHTML='';document.body.classList.remove('hold-view');opener?.focus?.({preventScroll:true});opener=null;setTimeout(resumeCalendar,0);queueSpotlight()}
+function modal(title,body,submit){opener=document.activeElement;$('#dialog-wrap').hidden=false;document.body.classList.add('hold-view');$('#dialog').innerHTML=`<h2 id="dialog-title">${title}</h2><form id="d-form">${body}<p class="error" id="d-error" role="alert"></p><div class="actions">${B('close',submit?.cancelLabel||'رجوع','plain')}${submit?'<button type="submit" class="'+(submit.style||'primary')+'">'+(typeof submit==='object'?submit.label:'حفظ')+'</button>':''}</div></form>`;setTimeout(()=>$('#dialog h2')?.setAttribute('tabindex','-1'),0);setTimeout(()=>$('#dialog h2')?.focus({preventScroll:true}),10);if(submit)$('#d-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;if(form.dataset.saving)return;const button=form.querySelector?.('[type="submit"]');form.dataset.saving='yes';if(button)button.disabled=true;try{await (typeof submit==='object'?submit.run:submit)(new FormData(form))}catch(q){if(form===$('#d-form'))$('#d-error').textContent=q.message}finally{delete form.dataset.saving;if(button)button.disabled=false}})}
+function itemEditor(id){const x=id?item(id):null;modal(x?'تعديل الطلب':'إضافة طلب',`<label>اسم الطلب<input required name="name" maxlength="100" value="${E(x?.name)}" placeholder="مثال: لبن"></label><label>القسم<select name="cat">${cats.map(c=>`<option ${x?.category===c?'selected':''}>${c}</option>`).join('')}</select></label><label>نوت <small>هتظهر على الليستة بلون واضح</small><textarea name="note" maxlength="240" placeholder="مثال: خالي الدسم">${E(x?.note)}</textarea></label>${x?B('delete-item','حذف من طلبات البيت','warn',x.id):''}`,async fd=>{let name=String(fd.get('name')).trim();if(!name)throw Error('اكتبي اسم الطلب.');if(await changed(s=>{let row={id:x?.id||uid(),name,category:String(fd.get('cat')),note:String(fd.get('note')).trim(),...(x?.pinned?{pinned:true}:{})};if(x)s.items[s.items.findIndex(q=>q.id===id)]=row;else s.items.push(row)})){close();render();notice('الطلب اتحفظ.')}})}
 async function openTrip(name=''){if(get().draft){close();setNav('shop');return;}if(await changed(s=>s.draft={id:uid(),shop:name,start:now(),lines:[]})){close();setNav('shop')}}
 async function addPicked(id,edit=false){const x=item(id),d=get().draft;if(!x||!d)return;const l=d.lines.find(o=>o.itemId===id);if(l){if(edit)lineEditor(l.id);else if(await changed(s=>s.draft.lines=s.draft.lines.filter(q=>q.id!==l.id)))render();return}const q={id:uid(),itemId:id,name:x.name,qty:1,price:null,note:x.note||''};if(await changed(s=>s.draft.lines.push(q))){render();if(edit)lineEditor(q.id)}}
 function lineEditor(id){const x=id?line(id):null, prev=x?.itemId?M.recentPrice(get(),x.itemId,get().draft.shop):null;modal(x?'الكمية والسعر':'شراء صنف إضافي',`${x?`<b>${E(x.name)}</b>`:'<label>اسم الصنف<input name="name" required maxlength="100"></label>'}<div class="two"><label>الكمية<input type="number" required min="0.01" max="9999" step="0.01" inputmode="decimal" name="qty" value="${x?.qty??1}"></label><label>سعر الواحدة بالجنيه<input type="number" name="price" min="0" max="1000000" step=".01" inputmode="decimal" placeholder="اختياري" value="${x?.price??''}"></label></div>${prev!==null&&prev!==undefined?`<small>آخر سعر في نفس المكان: ${cash(Math.round(prev*100))}</small>`:''}<label>نوت<textarea name="note" maxlength="240">${E(x?.note)}</textarea></label>${x?'':'<label class="row"><input type="checkbox" name="save-catalog"> ضيفيه للستة البيت لما تحفظي الفاتورة</label>'}`,async fdata=>{const name=x?.name||String(fdata.get('name')).trim();if(!name)throw Error('اكتبي اسم الصنف.');const p=String(fdata.get('price'));if(await changed(s=>{let itemId=x?.itemId??null;let v={id:x?.id||uid(),itemId,name,qty:Number(fdata.get('qty')),price:p===''?null:Number(p),note:String(fdata.get('note')).trim(),...((x?.addToCatalog||(!x&&fdata.get('save-catalog')))?{addToCatalog:true}:{})};if(x)s.draft.lines[s.draft.lines.findIndex(v=>v.id===id)]=v;else s.draft.lines.push(v)})){close();render()}})}
@@ -128,21 +152,78 @@ function finish(){const q=get().draft;if(!q?.lines.length){notice('علّمي ع
 function receipt(id){const r=get().receipts.find(q=>q.id===id);if(!r)return;modal('فاتورة الجولة',`<b>${E(r.shop||'جولة شرا')}</b><small>${E(M.receiptDay(r))}</small>${receiptLines(r.lines)}<div class="between"><b>الإجمالي</b><strong class="money">${cash(r.totalCents)}</strong></div><div class="actions">${B('receipt-edit','تعديل الفاتورة','soft',id)}${B('receipt-delete','حذف الفاتورة','warn',id)}</div>`)}
 function receiptEditor(id){const r=get().receipts.find(q=>q.id===id);if(!r)return;const hasManual=r.lines.some(l=>l.price===null)||M.total(r.lines)!==r.totalCents;modal('تعديل الفاتورة',`<div class="two"><label>المكان<input name="shop" maxlength="100" value="${E(r.shop)}"></label><label>التاريخ<input type="date" name="date" required value="${E(M.receiptDay(r))}"></label></div>${r.lines.map((l,i)=>`<fieldset class="receipt-edit-row"><legend>${E(l.name)}</legend><div class="two"><label>الكمية<input name="q${i}" required type="number" inputmode="decimal" min="0.01" max="9999" step=".01" value="${E(l.qty)}"></label><label>سعر الواحدة<input name="p${i}" type="number" inputmode="decimal" min="0" max="1000000" step=".01" value="${E(l.price??'')}"></label></div><label class="row"><input type="checkbox" name="r${i}"> شيلِي الصنف ده من الفاتورة</label></fieldset>`).join('')}<label>إجمالي الإيصال بالجنيه<input name="total" type="number" inputmode="decimal" min="0" max="99999999" step=".01" placeholder="سيبيه فاضي لو كل الأسعار متسجلة" value="${hasManual?r.totalCents/100:''}"></label><p class="muted">الإجمالي بيتحسب من الكميات والأسعار، إلا لو كتبتي إجمالي الإيصال بنفسك.</p>`,{label:'حفظ التعديل',run:async fd=>{const rows=r.lines.flatMap((l,i)=>fd.get('r'+i)?[]:[{...l,qty:Number(fd.get('q'+i)),price:fd.get('p'+i)===''?null:Number(fd.get('p'+i))}]);const date=String(fd.get('date')),s=M.reviseReceipt(get(),id,{lines:rows,shop:String(fd.get('shop')).trim(),date,totalOverride:fd.get('total')});if(await persist(s)){close();monthView=M.monthKey(date);followCurrentMonth=monthView===month();render();receipt(id);notice('الفاتورة اتعدلت.')}}})}
 const tour=[
- ['home','دي الليستة الأساسية','هنا كل طلبات البيت. العلامة بتقول إن الصنف اتجاب الشهر ده، مش إنه ممنوع يتشترى تاني.'],
- ['home','ضيفي طلب واكتبي نوت','دوسي «إضافة طلب»، اكتبي الاسم، واختاري قسم. النوت اللي جوّه هتظهر تحت الاسم بلون مميز.'],
- ['home','غيّري الترتيب أو دوّري','اسحبي من مقبض النقط. ولو السحب مش مريح اختاري «طلّعيه فوق» أو «نزّليه تحت». البحث بيشوف الاسم والنوت.'],
- ['shop','ابدئي جولة جديدة','اكتبي اسم المكان لو حابة. كل الأصناف بتظهر من غير علامات جديدة حتى لو اتجابت قبل كده.'],
- ['shop','علّمي اللي اشتريتيه','علمي بضغطة، وعدّلي السعر والكمية من جنب الاسم. تقدري تضيفي صنف للجولة من غير ما تضيفيه للستة.'],
- ['shop','راجعي الإيصال','لو سعر حاجة مش معروف، اكتبي إجمالي الإيصال. مش هنحسب الصنف اللي ناقص سعره ببلاش. لو لغيت الجولة، مفيش فاتورة ولا علامات.'],
- ['history','شوفي الفواتير ومصروف البيت','اختاري الشهر وافتحي أي فاتورة. من جوّه تقدري تصلّحي السعر أو الكمية لو دخلتي حاجة غلط. مصروف البيت ثابت، والفواتير لا تخصم منه.'],
- ['settings','الإعدادات والنسخة الاحتياطية','الترس فوق بيفتح الإعدادات. التصدير يحفظ الليستة والفواتير والجولة المفتوحة. الاستيراد بيطلب تأكيد قبل الاستبدال. التحديث بيغيّر ملفات التطبيق بس.'],
- ['home','كمّلي زي ما تحبّي','كل ده كان تجربة. اختاري إنهاء التجربة وارجعي لبياناتك الحقيقية.']
+ ['home','.hero','دي الليستة الأساسية','هنا كل طلبات البيت. العلامة بتقول إن الصنف اتجاب الشهر ده، وممكن تشتريه تاني عادي.'],
+ ['home','#app [data-act="item-new"]','ضيفي طلب','دوسي هنا، اكتبي اسم الحاجة ونوت لو حابة. النوت بتظهر تحت اسم الصنف.'],
+ ['home','#app [data-drag]','رتّبي الليستة','اسحبي من مقبض النقط، أو دوسي عليه عشان تنقلي الصنف لفوق أو لتحت.'],
+ ['home','#app #query','دوّري على طلب','البحث بيدوّر في الاسم والنوت. جرّبي تكتبي «لبن».'],
+ ['shop','#app [data-act="start"], #app [data-act="shop-name"]','ابدئي جولة شرا','كل جولة ليها فاتورة لوحدها. اسم المكان اختياري.'],
+ ['shop','#app [data-act="pick"]','علّمي اللي اشتريتيه','الدائرة بتضيف الصنف للجولة. دوسي على «السعر» بعد الاختيار لو عايزة تغيّري السعر أو الكمية.'],
+ ['shop','#app [data-act="toggle-pin"]','ثبّتي اللي بتشتريه كتير','النجمة بتطلّع الصنف أول الجولة. ما بتعلّمش إنه اتجاب، ولا بتغيّر ترتيب الليستة الأساسية.'],
+ ['shop','#app [data-act="extra"]','ضيفي حاجة مش في الليستة','خليها للجولة دي بس، أو علّمي على إضافتها لطلبات البيت وقت حفظ الفاتورة.'],
+ ['shop','#app [data-act="finish"]','راجعي الفاتورة','لو فيه أسعار ناقصة، اكتبي إجمالي الإيصال. من غير حفظ، مش هيتسجّل شراء.'],
+ ['history','#month-choice','اختاري شهر الفواتير','غيّري الشهر والسنة وبعدين اضغطي «تم». مصروف البيت والفواتير بيتعرضوا جنب بعض من غير خصم تلقائي.'],
+ ['settings','#app [data-act="export"]','احتفظي بنسخة من بياناتك','التصدير بيحفظ الطلبات والفواتير. الاستيراد بيطلب تأكيد قبل ما يستبدل البيانات.'],
+ ['home','#nav [data-act="home"]','كده الجولة خلصت','كل اللي عملتيه هنا اتعمل على بيانات وهمية. دوسي «إنهاء الجولة» وابدئي ببياناتك.']
 ];
-function tourPanel(){const el=$('#tour-panel');el.hidden=!demo;if(!demo){el.innerHTML='';return}const [_,h,p]=tour[step];el.innerHTML=`<div class="tour-panel"><div class="between"><small>تجربة وهمية · <bdi dir="ltr">${f(step+1)} / ${f(tour.length)}</bdi></small>${B('tour-end','تخطّي التور','plain')}</div><div class="progress"><i style="width:${(step+1)/tour.length*100}%"></i></div><h2>${h}</h2><p>${p}</p><div class="row">${step?B('tour-prev','السابق','soft'):''}${B(step===tour.length-1?'tour-end':'tour-next',step===tour.length-1?'إنهاء التجربة':'التالي','primary')}</div></div>`}
-function startTour(){if(!demo){demo=M.blank();demo.items=[{id:'milk',name:'لبن',category:'ألبان',note:'خالي الدسم'},{id:'fruit',name:'تفاح',category:'خضار وفاكهة',note:''},{id:'soap',name:'مواعين',category:'تنظيف',note:'عبوة صغيرة'}];demo.budget[month()]=600000;step=0}setNav(tour[step][0])}
+let spotlightFrame=0;
+function measureSpotlight(){
+  spotlightFrame=0;
+  const panel=$('#tour-panel'), ring=$('#tour-spotlight');
+  if(!ring||!demo||!$('#dialog-wrap').hidden){if(ring)ring.hidden=true;return}
+  const target=page===tour[step][0]?$(tour[step][1]):null;
+  const r=target?.getBoundingClientRect?.(), pad=7, w=innerWidth, h=innerHeight;
+  const onScreen=r&&r.width&&r.height&&r.bottom>8&&r.top<h-8;
+  const panelHeight=panel.getBoundingClientRect().height;
+  const topSpace=onScreen?r.top:0, bottomSpace=onScreen?h-r.bottom:0;
+  panel.dataset.place=onScreen&&topSpace>bottomSpace&&topSpace>panelHeight+24?'top':'bottom';
+  ring.hidden=!onScreen;
+  if(onScreen){
+    const left=Math.max(3,r.left-pad), top=Math.max(3,r.top-pad);
+    const width=Math.min(w-3,r.right+pad)-left,height=Math.min(h-3,r.bottom+pad)-top;
+    Object.assign(ring.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
+  }
+}
+function queueSpotlight(scroll=false){
+  if(!demo)return;
+  if(scroll&&page===tour[step][0]){const target=$(tour[step][1]);target?.scrollIntoView?.({block:'center',inline:'nearest',behavior:'instant'})}
+  if(!spotlightFrame)spotlightFrame=requestAnimationFrame(measureSpotlight);
+}
+window.addEventListener('resize',()=>queueSpotlight());
+window.addEventListener('scroll',()=>queueSpotlight(),{passive:true});
+window.visualViewport?.addEventListener('resize',()=>queueSpotlight());
+function tourPanel(){
+ const el=$('#tour-panel'), ring=$('#tour-spotlight');
+ el.hidden=!demo;
+ document.body.classList[demo?'add':'remove']('guide-active');
+ if(!demo){el.innerHTML='';if(ring)ring.hidden=true;return}
+ const [,,h,p]=tour[step], focusWasInPanel=el.contains?.(document.activeElement);
+ el.innerHTML=`<section class="tour-panel" role="region" aria-label="الجولة التعريفية"><div class="between"><small>الجولة التعريفية · بيانات وهمية · <bdi dir="ltr">${f(step+1)} / ${f(tour.length)}</bdi></small>${B('tour-end','تخطّي الجولة','plain')}</div><div class="progress"><i style="width:${(step+1)/tour.length*100}%"></i></div><h2 tabindex="-1">${h}</h2><p>${p}</p><div class="row">${step?B('tour-prev','السابق','soft'):''}${B(step===tour.length-1?'tour-end':'tour-next',step===tour.length-1?'إنهاء الجولة':'التالي','primary')}</div></section>`;
+ if(focusWasInPanel)el.querySelector('h2')?.focus({preventScroll:true});
+ queueSpotlight();
+}
+function showTourStep(){
+ if(step>=5&&step<=8&&!demo.draft){
+   demo.draft={id:'intro-demo-trip',shop:'مثال: السوبرماركت',start:now(),lines:[]};
+ }
+ if(step===8&&!demo.draft.lines.length){
+   const x=demo.items[0];
+   demo.draft.lines.push({id:'intro-demo-line',itemId:x?.id||null,name:x?.name||'لبن',qty:1,price:45,note:''});
+ }
+ if(step===3&&demo.items.length===0)demo.items.push({id:uid(),name:'لبن',category:'ألبان',note:''});
+ setNav(tour[step][0]);
+ queueSpotlight(true);
+}
+function startTour(){
+ if(!demo){
+   demo=M.blank();
+   demo.items=[{id:'milk',name:'لبن',category:'ألبان',note:'خالي الدسم'},{id:'fruit',name:'تفاح',category:'خضار وفاكهة',note:''},{id:'soap',name:'مواعين',category:'تنظيف',note:'عبوة صغيرة'}];
+   demo.budget[month()]=600000;step=0;
+ }
+ showTourStep();
+}
 function backup(){if(recover&&!demo){notice('التصدير متوقف لأن النسخة الحالية مش مقروءة.');return}const a=document.createElement('a'),url=URL.createObjectURL(new Blob([M.exportBackup(get())],{type:'application/json'}));a.href=url;a.download='darli-'+(demo?'demo-':'')+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);notice('التنزيل بدأ. احتفظي بالملف في مكان خاص.')}
 function askDelete(title,body,run){modal(title,`<p>${body}</p>`,{label:'تأكيد',run})}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id; e.preventDefault();if(a==='close'){close();return}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id; e.preventDefault();if(a==='close'){if(welcomeOpen)nextFromWelcome();else close();return}
 switch(a){
 case 'home':case 'history':case 'settings':case 'shop':setNav(a);break;
 case 'filter':filter=id;render();break;
@@ -153,6 +234,15 @@ case 'move':if(!resizeBusy)modal('ترتيب '+E(item(id)?.name),`<div class="ac
 case 'move-up':case 'move-down':await move(id,a==='move-up'?-1:1,true);break;
 case 'start':modal('ابدئي جولة شرا','<label>المكان<input name="shop" maxlength="100" placeholder="اسم السوبرماركت أو السوق، اختياري"></label>',{label:'ابدئي',run:async fd=>{await openTrip(String(fd.get('shop')).trim())}});break;
 case 'shop-name':modal('اسم المكان',`<label>المكان<input name="shop" maxlength="100" value="${E(get().draft?.shop)}"></label>`,async fd=>{if(await changed(s=>s.draft.shop=String(fd.get('shop')).trim())){close();render()}});break;
+case 'personalize':personalize();break;
+case 'toggle-pin':{
+  const x=item(id);if(!x)break;
+  if(await changed(s=>{const row=s.items.find(q=>q.id===id);if(row.pinned)delete row.pinned;else row.pinned=true;})){
+    refreshRows();
+    Array.from(document.querySelectorAll('[data-act="toggle-pin"]')).find(el=>el.dataset.id===id)?.focus?.({preventScroll:true});
+    queueSpotlight();notice(x.pinned?'التثبيت اتلغى.':'الصنف اتثبّت في أول جولة الشرا.');
+  }break;
+}
 case 'pick':case 'pick-edit':await addPicked(id,a==='pick-edit');break;
 case 'line-edit':lineEditor(id);break;
 case 'extra':lineEditor();break;
@@ -168,20 +258,20 @@ case 'set-budget':modal('مصروف الشهر','<label>المبلغ بالجن�
 case 'export':backup();break;
 case 'import':$('#import-input').click();break;
 case 'tour':startTour();break;
-case 'tour-prev':case 'tour-next':step=Math.max(0,Math.min(tour.length-1,step+(a==='tour-next'?1:-1)));setNav(tour[step][0]);break;
+case 'tour-prev':case 'tour-next':step=Math.max(0,Math.min(tour.length-1,step+(a==='tour-next'?1:-1)));showTourStep();break;
 case 'tour-end':finishOnboarding();demo=null;demoDisplay=null;applyTheme();setNav('home');break;
 case 'intro':runIntro(true);break;
 case 'theme':if(userThemes.includes(id)){if(demo)demoDisplay=id;else{display=id;try{localStorage.setItem(themeKey,id)}catch{}}applyTheme();render();document.querySelector(`[data-act="theme"][data-id="${id}"]`)?.focus({preventScroll:true});}break;
 }});
-document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.value;refreshRows()}});
+document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.value;refreshRows();queueSpotlight()}});
 $('#import-input').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{if(f.size>M.BACKUP_LIMIT)throw Error('الملف أكبر من ١٢ ميجا.');const s=M.parseBackup(await f.text());askDelete('تستبدلي البيانات الحالية؟',demo?'ده هيغيّر التجربة بس. بياناتك الحقيقية زي ما هي.':'الاستيراد هيستبدل الليستة والجولات والفواتير الحالية. لو محتاجاهم، صدّريهم الأول.',async ()=>{if(await persist(s,{replaceInvalid:true})){close();setNav('home');notice('البيانات اتستوردت.')}})}catch(q){notice(q.message==='الملف أكبر من ١٢ ميجا.'?q.message:'الملف مش نسخة دارلي صالحة. بياناتك زي ما هي.')}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Tab'&&!$('#dialog-wrap').hidden){const nodes=[...$('#dialog').querySelectorAll('button,input,textarea,select')].filter(x=>!x.disabled);if(nodes.length){if(e.shiftKey&&document.activeElement===nodes[0]){e.preventDefault();nodes.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0].focus()}}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(welcomeOpen)nextFromWelcome();else close();}if(e.key==='Tab'&&!$('#dialog-wrap').hidden){const nodes=[...$('#dialog').querySelectorAll('button,input,textarea,select')].filter(x=>!x.disabled);if(nodes.length){if(e.shiftKey&&document.activeElement===nodes[0]){e.preventDefault();nodes.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0].focus()}}}});
 document.addEventListener('dragstart',e=>{if(e.target.closest('[data-drag]'))e.preventDefault()});
 document.addEventListener('pointerdown',e=>{const h=e.target.closest('[data-drag]');if(!h||e.button!==0||drag)return;drag={id:h.dataset.drag,x:e.clientX,y:e.clientY,p:e.pointerId,active:false,target:null};try{h.setPointerCapture(e.pointerId)}catch{}});
 document.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.p)return;if(Math.abs(e.clientY-drag.y)>8||Math.abs(e.clientX-drag.x)>8)drag.active=true;if(!drag.active)return;document.querySelector('.dragover')?.classList.remove('dragover');const row=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-row]');if(row){drag.target=row.dataset.row;row.classList.add('dragover')}if(e.clientY<100)scrollBy(0,-13);if(e.clientY>innerHeight-115)scrollBy(0,13)});
 function stopDrag(e,cancel){if(!drag||e.pointerId!==drag.p)return;const d=drag;drag=null;document.querySelector('.dragover')?.classList.remove('dragover');const moved=d.active||Math.hypot(e.clientX-d.x,e.clientY-d.y)>=8;if(!moved)return;resizeBusy=true;setTimeout(()=>resizeBusy=false,380);const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-row]')?.dataset.row;if(!cancel&&(hit||d.target))move(d.id,hit||d.target)}
 document.addEventListener('pointerup',e=>stopDrag(e,false));document.addEventListener('pointercancel',e=>stopDrag(e,true));
-function runIntro(force=false){const r=$('#intro');if(!r.hidden)return;try{if(!force&&sessionStorage.getItem('darli-intro'))return;sessionStorage.setItem('darli-intro','seen')}catch{};if(matchMedia('(prefers-reduced-motion: reduce)').matches){if(force)notice('الحركة متوقفة حسب إعداد تقليل الحركة على جهازك.');return;}
+function runIntro(force=false,after=()=>{}){const r=$('#intro');if(!r.hidden){after();return}try{if(!force&&sessionStorage.getItem('darli-intro')){after();return}sessionStorage.setItem('darli-intro','seen')}catch{};if(matchMedia('(prefers-reduced-motion: reduce)').matches){if(force)notice('الحركة متوقفة حسب إعداد تقليل الحركة على جهازك.');after();return;}
 r.hidden=false;const top=$('#intro-top'),tail=$('#intro-tail'),fold=$('#intro-fold'),word=$('#intro-word'),lat=$('#intro-latin'),spark=$('#intro-spark');
 const clamp=x=>Math.min(1,Math.max(0,x)), sm=x=>{x=clamp(x);return x*x*(3-2*x)}, t0=performance.now();
 const color=p=>`rgb(255 ${Math.round(255-43*p)} ${Math.round(255-182*p)})`;
@@ -200,10 +290,15 @@ function frame(t){
  word.style.opacity=wordIn;word.style.transform=`translateY(${(1-wordIn)*12}px)`;
  lat.style.opacity=latinIn;lat.style.transform=`translateY(${(1-latinIn)*7}px)`;
  r.style.opacity=1-outro;
- if(ms<2900)requestAnimationFrame(frame);else{r.hidden=true;r.style.opacity=1}
+ if(ms<2900)requestAnimationFrame(frame);else{r.hidden=true;r.style.opacity=1;after()}
 }
 requestAnimationFrame(frame)}
 
-try{if(localStorage.getItem(tourKey)==='yes')render();else startTour()}catch{startTour()}
-runIntro();
+let onboarded=false, firstName=false;
+try {
+  onboarded=localStorage.getItem(tourKey)==='yes';
+  firstName=!onboarded&&!rawSnapshot&&!recover&&!localStorage.getItem(welcomeKey);
+}catch{}
+if(onboarded||firstName)render();else startTour();
+runIntro(false,()=>{if(firstName)personalize(true)});
 })();
