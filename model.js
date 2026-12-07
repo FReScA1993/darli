@@ -49,15 +49,16 @@
     }
     return value;
   }
-  function monthKey(value = new Date()) {
+  function dateKey(value = new Date()) {
     if (typeof value === "string" && DATE.test(value)) {
       if (!dayValid(value)) fail("التاريخ غير صالح.");
-      return value.slice(0, 7);
+      return value;
     }
     const date = value instanceof Date ? value : new Date(value);
     if (!Number.isFinite(date.valueOf())) fail("التاريخ غير صالح.");
-    return String(date.getFullYear()).padStart(4, "0") + "-" + String(date.getMonth() + 1).padStart(2, "0");
+    return String(date.getFullYear()).padStart(4, "0") + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
   }
+  function monthKey(value = new Date()) { return dateKey(value).slice(0, 7); }
   function line(value) {
     if (!record(value) || typeof value.qty !== "number" || !Number.isFinite(value.qty) || value.qty <= 0 || value.qty > 100000) fail("فيه كمية غير صالحة.");
     return {
@@ -66,7 +67,8 @@
       name: text(value.name, 180, true),
       qty: value.qty,
       price: value.price === null || value.price === undefined ? null : cents(value.price) / 100,
-      note: text(value.note ?? "", 1200)
+      note: text(value.note ?? "", 1200),
+      ...(value.addToCatalog === true && value.itemId == null ? {addToCatalog: true} : {})
     };
   }
   function item(value) {
@@ -79,23 +81,35 @@
   function numericDate(value) {
     return DATE.test(value) ? Date.parse(value + "T12:00:00") : Date.parse(value);
   }
+  function lineAmount(price, qty) {
+    const [mantissa, exponent = "0"] = String(qty).toLowerCase().split("e");
+    const [whole, fraction = ""] = mantissa.split(".");
+    const precision = fraction.length - Number(exponent);
+    let numerator = BigInt(cents(price)) * BigInt(whole + fraction);
+    if (precision <= 0) return Number(numerator * (10n ** BigInt(-precision)));
+    const denominator = 10n ** BigInt(precision);
+    return Number((2n * numerator + denominator) / (2n * denominator));
+  }
   function total(lines) {
     if (!Array.isArray(lines)) fail("بنود الجولة غير صالحة.");
     return lines.reduce((sum, l) => {
       if (!record(l) || typeof l.qty !== "number" || !Number.isFinite(l.qty) || l.qty <= 0 || l.qty > 100000) fail("فيه كمية غير صالحة.");
-      return l.price == null ? sum : money(sum + Math.round(cents(l.price) * l.qty));
+      return l.price == null ? sum : money(sum + lineAmount(l.price, l.qty));
     }, 0);
   }
   function receipt(value) {
     if (!record(value)) fail("فيه فاتورة غير صالحة.");
     const lines = assertUnique(list(value.lines, line));
     if (!lines.length) fail("فيه فاتورة من غير بنود.");
+    total(lines);
     return {id: id(value.id), shop: text(value.shop ?? "", 160), date: when(value.date), lines, totalCents: money(value.totalCents)};
   }
   function draft(value) {
     if (value === null) return null;
     if (!record(value)) fail("الجولة المحفوظة غير صالحة.");
-    return {id: id(value.id), shop: text(value.shop ?? "", 160), start: when(value.start), lines: assertUnique(list(value.lines, line))};
+    const lines = assertUnique(list(value.lines, line));
+    total(lines);
+    return {id: id(value.id), shop: text(value.shop ?? "", 160), start: when(value.start), lines};
   }
   function monthMap(value, map) {
     if (!record(value)) fail("بيانات الشهور غير صالحة.");
@@ -142,14 +156,25 @@
       fail("اكتب إجمالي الفاتورة كرقم صالح.");
     }
     if (override === null && open.lines.some(l => l.price === null)) fail("كمّل الأسعار أو اكتب إجمالي الفاتورة.");
+    const catalog = [...state.items];
+    const ids = new Set(catalog.map(x => x.id));
+    const closedLines = open.lines.map(l => {
+      if (!l.addToCatalog) return l;
+      let itemId = l.id, suffix = 0;
+      while (ids.has(itemId)) itemId = l.id.slice(0, 105) + "-new-" + ++suffix;
+      ids.add(itemId);
+      catalog.push({id:itemId,name:l.name,category:"منوّعات",note:l.note});
+      const {addToCatalog, ...clean} = l;
+      return {...clean,itemId};
+    });
     const result = receipt({
       id: open.id,
       shop: (opts.shop ?? open.shop).trim(),
       date: opts.date ?? new Date().toISOString(),
-      lines: open.lines,
+      lines: closedLines,
       totalCents: override === null ? total(open.lines) : cents(Number(override))
     });
-    return {...state, draft: null, receipts: [...state.receipts, result]};
+    return {...state, items: catalog, draft: null, receipts: [...state.receipts, result]};
   }
   function monthly(state, key) {
     if (!MONTH.test(key)) fail("الشهر غير صالح.");
@@ -180,5 +205,5 @@
     }
     return price;
   }
-  return Object.freeze({blank, parseBackup, exportBackup, total, complete, monthly, recentPrice, monthKey});
+  return Object.freeze({blank, parseBackup, exportBackup, total, complete, monthly, recentPrice, monthKey, dateKey});
 });
