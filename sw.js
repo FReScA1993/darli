@@ -1,6 +1,6 @@
 /* Darli: versioned, offline-first application shell. Never manages app data. */
 'use strict';
-const VERSION = '0.1.3';
+const VERSION = '1.0.0';
 const SCOPE = new URL(self.registration.scope);
 const PREFIX = 'darli-shell:' + SCOPE.pathname + ':';
 const CACHE = PREFIX + VERSION;
