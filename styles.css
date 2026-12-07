@@ -38,3 +38,5 @@ html[data-theme="dark"] nav.nav button.on{color:var(--deep)}
 html[data-theme="dark"] nav.nav button.on .nav-mark{background:var(--lift)}
 html[data-theme="dark"] .toast{background:#e4d6fa;color:#21172b}
 html[data-theme="dark"] .intro{background:#6b41da;color:#fff}
+.receipt-edit-row{border:1px solid var(--line);border-radius:15px;padding:7px 10px 12px;min-width:0;margin:0;display:grid;gap:8px}.receipt-edit-row legend{font-weight:850;padding-inline:4px;max-width:100%;overflow-wrap:anywhere}
+.drag{-webkit-user-drag:none;-webkit-user-select:none;user-select:none}

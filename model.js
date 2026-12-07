@@ -176,6 +176,23 @@
     });
     return {...state, items: catalog, draft: null, receipts: [...state.receipts, result]};
   }
+  function reviseReceipt(state, receiptId, changes) {
+    const at = state.receipts.findIndex(r => r.id === receiptId);
+    if (at < 0) fail("الفاتورة دي مش موجودة.");
+    const lines = assertUnique(list(changes.lines, line));
+    if (!lines.length) fail("سيبي صنف واحد على الأقل، أو احذفي الفاتورة كلها.");
+    const input = changes.totalOverride;
+    const hasTotal = input != null && String(input).trim() !== "";
+    if (hasTotal && !(typeof input === "number" || /^\d+(?:\.\d+)?$/.test(String(input).trim()))) fail("اكتبي إجمالي الفاتورة كرقم صالح.");
+    if (!hasTotal && lines.some(l=>l.price===null)) fail("كمّلي الأسعار أو اكتبي إجمالي الإيصال.");
+    const updated = receipt({id:receiptId, shop:changes.shop, date:changes.date, lines, totalCents:hasTotal?cents(Number(input)):total(lines)});
+    const receipts = state.receipts.slice();receipts[at]=updated;
+    return {...state,receipts};
+  }
+  function deleteReceipt(state, receiptId) {
+    if (!state.receipts.some(r=>r.id===receiptId)) fail("الفاتورة دي مش موجودة.");
+    return {...state, receipts:state.receipts.filter(r=>r.id!==receiptId)};
+  }
   function monthly(state, key) {
     if (!MONTH.test(key)) fail("الشهر غير صالح.");
     const bought = new Set(state.manual[key] || []);
@@ -205,5 +222,5 @@
     }
     return price;
   }
-  return Object.freeze({blank, parseBackup, exportBackup, total, complete, monthly, recentPrice, monthKey, dateKey});
+  return Object.freeze({blank, parseBackup, exportBackup, total, complete, reviseReceipt, deleteReceipt, monthly, recentPrice, monthKey, dateKey});
 });
