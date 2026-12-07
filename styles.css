@@ -40,3 +40,14 @@ html[data-theme="dark"] .toast{background:#e4d6fa;color:#21172b}
 html[data-theme="dark"] .intro{background:#6b41da;color:#fff}
 .receipt-edit-row{border:1px solid var(--line);border-radius:15px;padding:7px 10px 12px;min-width:0;margin:0;display:grid;gap:8px}.receipt-edit-row legend{font-weight:850;padding-inline:4px;max-width:100%;overflow-wrap:anywhere}
 .drag{-webkit-user-drag:none;-webkit-user-select:none;user-select:none}
+
+/* Keep the native month picker inside the card, including iOS WebKit. */
+.month-field,.month-box{min-width:0;max-width:100%}
+.month-field{grid-template-columns:minmax(0,1fr)}
+.month-box{display:block;width:100%;border:1px solid #d8cde9;background:#fff;border-radius:14px;overflow:hidden}
+.month-box:focus-within{outline:2px solid var(--v);outline-offset:2px}
+.month-box #month-choice{display:block;-webkit-box-sizing:border-box;box-sizing:border-box;min-width:0;width:100%;max-width:100%;margin:0;border:0;border-radius:0;background:transparent;text-align:center;outline:none}
+#month-choice::-webkit-date-and-time-value{text-align:center;min-width:0}
+html[data-theme="dark"] .month-box{background:var(--field);border-color:var(--edge)}
+html[data-theme="dark"] .month-box:focus-within{outline-color:var(--focus)}
+html[data-theme="dark"] .month-box #month-choice{background:transparent;outline:none}
