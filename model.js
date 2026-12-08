@@ -76,7 +76,8 @@
     return {
       id: id(value.id), name: text(value.name, 180, true),
       note: text(value.note ?? "", 1200), category: text(value.category ?? "", 120),
-      ...(value.pinned === true ? {pinned:true} : {})
+      ...(value.pinned === true ? {pinned:true} : {}),
+      ...(value.listPrice == null ? {} : {listPrice:cents(value.listPrice)/100})
     };
   }
   function numericDate(value) {
@@ -111,7 +112,7 @@
     if (value.day != null && (typeof value.day !== "string" || !dayValid(value.day))) fail("يوم الفاتورة غير صالح.");
     if (!lines.length) fail("فيه فاتورة من غير بنود.");
     total(lines);
-    return {id: id(value.id), shop: text(value.shop ?? "", 160), date: when(value.date), ...(value.day != null ? {day:value.day} : {}), lines, totalCents: money(value.totalCents)};
+    return {id: id(value.id), shop: text(value.shop ?? "", 160), ...(value.title == null ? {} : {title:text(value.title, 160)}), date: when(value.date), ...(value.day != null ? {day:value.day} : {}), lines, totalCents: money(value.totalCents)};
   }
   function draft(value) {
     if (value === null) return null;
@@ -194,6 +195,7 @@
     const result = receipt({
       id: open.id,
       shop: (opts.shop ?? open.shop).trim(),
+      ...(opts.title ? {title:opts.title.trim()} : {}),
       date: whenClosed, day: dateKey(whenClosed),
       lines: closedLines,
       totalCents: override === null ? total(open.lines) : cents(Number(override))
@@ -210,7 +212,8 @@
     if (hasTotal && !(typeof input === "number" || /^\d+(?:\.\d+)?$/.test(String(input).trim()))) fail("اكتبي إجمالي الفاتورة كرقم صالح.");
     if (!hasTotal && lines.some(l=>l.price===null)) fail("كمّلي الأسعار أو اكتبي إجمالي الإيصال.");
     const previous=state.receipts[at], chosen=dateKey(changes.date);
-    const updated = receipt({id:receiptId, shop:changes.shop,
+    const nextTitle = changes.title === undefined ? previous.title : changes.title.trim();
+    const updated = receipt({id:receiptId, shop:changes.shop, ...(nextTitle ? {title:nextTitle} : {}),
       date:chosen===receiptDay(previous)?previous.date:changes.date,
       day:chosen, lines, totalCents:hasTotal?cents(Number(input)):total(lines)});
     const receipts = state.receipts.slice();receipts[at]=updated;

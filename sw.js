@@ -1,6 +1,6 @@
 /* Darli: versioned, offline-first application shell. Never manages app data. */
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const SCOPE = new URL(self.registration.scope);
 const PREFIX = 'darli-shell:' + SCOPE.pathname + ':';
 const CACHE = PREFIX + VERSION;
@@ -13,6 +13,8 @@ const SHELL = [
   ['manifest.webmanifest','json'],
   ['icon-192.png','image/png'],
   ['icon-512.png','image/png'],
+  ['icon-android-192.png','image/png'],
+  ['icon-android-512.png','image/png'],
   ['wordmark.png','image/png'],
   ['release.json','json']
 ];
