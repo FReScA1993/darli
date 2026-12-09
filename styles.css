@@ -68,3 +68,6 @@ html[data-theme="dark"] .month-done{background:#90b9ff;color:#101b35}
 #tour-panel button{min-height:40px}
 body.guide-active #app{padding-bottom:260px}
 body.hold-view :is(#tour-panel,#tour-spotlight){visibility:hidden}
+
+.summary .summary-remaining{grid-column:1/-1}
+.summary strong{overflow-wrap:anywhere}
